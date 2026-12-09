@@ -10,18 +10,18 @@ CUDA 13 userland and Python), 150 GB volume at `/workspace`, ports `8000/http,22
 | engine / weights | code decode | prose decode | cold prefill 28K | cold prefill 113K |
 |---|---:|---:|---:|---:|
 | SGLang 0.5.24 NVFP4 + DFlash2 (cookbook 2.5, Marlin) | 251 | 228 | 15.5K | 7.7K |
-| Basalt 0.7.2 MXFP8 pack + DFlash2 | 391 | 335 | 27.8K | 27.6K |
-| **Basalt 0.7.2 NVFP4 pack + DFlash2 (running)** | **431** | **388** | **37.8K** | **37.3K** |
+| **Basalt 0.7.2 MXFP8 pack + DFlash2 (running, 8-bit by choice)** | **391** | **335** | **27.8K** | **27.6K** |
+| Basalt 0.7.2 NVFP4 pack + DFlash2 (fastest) | 431 | 388 | 37.8K | 37.3K |
 
 Quality per the pack card (KLD vs BF16): NVFP4 0.071 (top-1 93.7 %, code/reasoning >97 %), MXFP8 0.039 (95.4 %).
-Switch with `serve-basalt.sh MXFP8`. opencode bug-fix task (read, edit, bash, answer): 6.7 s wall.
+Runs MXFP8 (8-bit, closer to BF16) since 2026-12-09; `serve-basalt.sh NVFP4` + boot.sh for the fastest. opencode bug-fix task (read, edit, bash, answer): 6.7 s wall.
 
 ## Build the volume (once)
 
 ```bash
 cd /workspace/basalt && curl -fsSL https://github.com/jesdga95/basalt/releases/download/v0.7.2/basalt-v0.7.2-linux-x64.tar.gz | tar xz
 uv venv -p 3.12 /workspace/basalt/venv && VIRTUAL_ENV=/workspace/basalt/venv uv pip install -r basalt-v0.7.2-linux-x64/requirements.txt
-hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir /workspace/basalt/models
+hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-MXFP8.basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir /workspace/basalt/models
 cp boot.sh serve-basalt.sh basalt-*.json /workspace/
 ```
 
