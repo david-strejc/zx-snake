@@ -1,5 +1,8 @@
 # Qwen4-35B-A3B on RunPod RTX PRO 6000 — Basalt, for opencode
 
+> **Terminated 2026-12-09** after the session (`podTerminate`, volume gone, endpoint 404). Redeploy = new pod with the
+> settings below + "Build the volume"; then set the new `<POD_ID>` in opencode's `qwen4-runpod` baseURL.
+
 Deployed 2026-12-09: pod `vka7ys43kvdmw2` (secure cloud, $2.69/h), image `lmsysorg/sglang:qwen4` (only for its
 CUDA 13 userland and Python), 150 GB volume at `/workspace`, ports `8000/http,22/tcp`, dockerArgs
 `bash /workspace/boot.sh`. Endpoint `https://<POD_ID>-8000.proxy.runpod.net/v1`, model `qwen4-35b-a3b`, Bearer key
