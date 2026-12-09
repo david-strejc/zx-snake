@@ -1,0 +1,5 @@
+{ "version": 2,
+  "models": [{ "model": "/workspace/basalt/models/Qwen4-35B-A3B-MXFP8.basalt", "alias": "qwen4-35b-a3b",
+               "gpu": "0", "max-context": 358400, "kv": "int8", "ple-io": "ram", "max-running": 4 }],
+  "engine": { "resident-experts": true },
+  "server": { "host": "0.0.0.0", "port": 8000 } }
