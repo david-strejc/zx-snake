@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B on RunPod RTX PRO 6000 — Basalt, for opencode and oh-my-pi
 
 > **Terminated 2026-12-09** after the session (`podTerminate`, volume gone, endpoint 404).
-> **2026-12-10:** pod `dx1tamul4wv8tf` serves the abliterated `nokeepai/Qwen4-35B-A3B-Unbound-Basalt` pack
+> **2026-12-10:** pod `l4r0xj6atgszdo` (replaced `dx1tamul4wv8tf`: podResume failed, "not enough free GPUs on the host") serves the abliterated `nokeepai/Qwen4-35B-A3B-Unbound-Basalt` pack
 > (`Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt`, 47 GB, Unbound v1.2) as `qwen4-35b-a3b-unbound`, env `PACK=UNBOUND`.
 
 Redeploy = `podFindAndDeployOnDemand` (secure cloud, `NVIDIA RTX PRO 6000 Blackwell Server Edition`, $2.69/h), image
