@@ -1,12 +1,15 @@
-# Qwen4-35B-A3B on RunPod RTX PRO 6000 — Basalt, for opencode
+# Qwen4-35B-A3B on RunPod RTX PRO 6000 — Basalt, for opencode and oh-my-pi
 
-> **Terminated 2026-12-09** after the session (`podTerminate`, volume gone, endpoint 404). Redeploy = new pod with the
-> settings below + "Build the volume"; then set the new `<POD_ID>` in opencode's `qwen4-runpod` baseURL.
+> **Terminated 2026-12-09** after the session (`podTerminate`, volume gone, endpoint 404).
+> **2026-12-10:** pod `dx1tamul4wv8tf` serves the abliterated `nokeepai/Qwen4-35B-A3B-Unbound-Basalt` pack
+> (`Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt`, 47 GB, Unbound v1.2) as `qwen4-35b-a3b-unbound`, env `PACK=UNBOUND`.
 
-Deployed 2026-12-09: pod `vka7ys43kvdmw2` (secure cloud, $2.69/h), image `lmsysorg/sglang:qwen4` (only for its
-CUDA 13 userland and Python), 150 GB volume at `/workspace`, ports `8000/http,22/tcp`, dockerArgs
-`bash /workspace/boot.sh`. Endpoint `https://<POD_ID>-8000.proxy.runpod.net/v1`, model `qwen4-35b-a3b`, Bearer key
-= pod env `LLM_API_KEY` (opencode keeps it in `~/.local/share/opencode/auth.json` under `qwen4-runpod`).
+Redeploy = `podFindAndDeployOnDemand` (secure cloud, `NVIDIA RTX PRO 6000 Blackwell Server Edition`, $2.69/h), image
+`lmsysorg/sglang:qwen4` (only for its CUDA 13 userland and Python), 150 GB volume at `/workspace`, ports `8000/http,22/tcp`,
+env `PUBLIC_KEY`, `LLM_API_KEY`, `PACK` (`MXFP8` | `NVFP4` | `UNBOUND`), dockerArgs
+`bash -c "echo <base64 tar of boot.sh serve-basalt.sh basalt-*.json> | base64 -d | tar xz --no-same-owner -C /workspace; exec bash /workspace/boot.sh"`.
+`boot.sh` builds the volume on first boot (Basalt release, venv, the pack named in `basalt-$PACK.json`; ~3 min) and serves.
+Endpoint `https://<POD_ID>-8000.proxy.runpod.net/v1`, Bearer key = pod env `LLM_API_KEY`.
 
 ## Measured, c=1, same pod, 600 W (`bench.py`, second of two runs, temp 1.0 / top_p 0.95 / top_k 20)
 
@@ -15,9 +18,19 @@ CUDA 13 userland and Python), 150 GB volume at `/workspace`, ports `8000/http,22
 | SGLang 0.5.24 NVFP4 + DFlash2 (cookbook 2.5, Marlin) | 251 | 228 | 15.5K | 7.7K |
 | **Basalt 0.7.2 MXFP8 pack + DFlash2 (running, 8-bit by choice)** | **391** | **335** | **27.8K** | **27.6K** |
 | Basalt 0.7.2 NVFP4 pack + DFlash2 (fastest) | 431 | 388 | 37.8K | 37.3K |
+| Basalt 0.7.2 **Unbound v1.2** NVFP4 + Q8_0 PLE (2026-12-10, pod `dx1tamul4wv8tf`, ctx 524K, vision on) | 455 | 362 | 38.7K | 36.8K |
 
 Quality per the pack card (KLD vs BF16): NVFP4 0.071 (top-1 93.7 %, code/reasoning >97 %), MXFP8 0.039 (95.4 %).
 Runs MXFP8 (8-bit, closer to BF16) since 2026-12-09; `serve-basalt.sh NVFP4` + boot.sh for the fastest. opencode bug-fix task (read, edit, bash, answer): 6.7 s wall.
+
+## oh-my-pi (omp 19.4.10) client, 2026-12-10
+
+`~/.omp/agent/models.yml` provider `runpod-unbound` (key via `apiKey: "!cat ~/.config/runpod-qwen4-unbound.key"`), compat
+`thinkingFormat: qwen`, `qwenTemplateReasoningEffort`, `reasoningDisableMode: qwen-template-false`, `replayReasoningContent`,
+`qwenPreserveThinking`, `toolSchemaFlavor: grammar`; thinking efforts `low/high/xhigh`. Every role points at it
+(`models.offline: true`). Replayed reasoning keeps Basalt's prefix cache: an omp turn reads ~16K with 99.5 % cached, ttft 0.1 s.
+Bug-fix task (read, edit, answer): 7.9 s. `omp -p` needs `</dev/null` when stdin is not a TTY (hangs in `readPipedInput`).
+Benchmarks through the RunPod proxy get 403 for Python-urllib's User-Agent: run `bench.py` on the pod over 127.0.0.1.
 
 ## Build the volume (once)
 
@@ -29,6 +42,9 @@ cp boot.sh serve-basalt.sh basalt-*.json /workspace/
 ```
 
 ## Traps
+
+- `/workspace` (network volume) refuses chown: `tar` without `--no-same-owner` exits 2, and `tar ... && boot.sh`
+  then crash-loops the container (uptime 0, no ports).
 
 - Basalt `/v1/models` answers while the model still loads: wait for `status.value == "loaded"`, not HTTP 200.
 - The release's Python front end needs `requirements.txt` (`jinja2` missing otherwise); the image's venv is `/opt/sglang`,

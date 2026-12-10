@@ -1,0 +1,6 @@
+{ "version": 2,
+  "models": [{ "model": "/workspace/basalt/models/Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt", "alias": "qwen4-35b-a3b-unbound",
+               "gpu": "0", "max-context": 524288, "kv": "int8", "ple-io": "ram", "max-running": 4,
+               "vision": "dynamic", "media-cache": true, "fit-max-tokens": true }],
+  "engine": { "resident-experts": true },
+  "server": { "host": "0.0.0.0", "port": 8000 } }
