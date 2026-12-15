@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kecal - CZ/SK voice</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 16px/1.45 system-ui, sans-serif; margin: 0; background: #111418; color: #e8e8e8; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 20px; margin: 0 12px 0 0; }
+  select, button, input { font: inherit; background: #1e242c; color: inherit; border: 1px solid #39424e; border-radius: 6px; padding: 6px 10px; }
+  button.primary { background: #2f6fed; border-color: #2f6fed; }
+  #state { margin: 14px 0; display: flex; align-items: center; gap: 10px; }
+  #dot { width: 14px; height: 14px; border-radius: 50%; background: #555; }
+  #dot.listening { background: #2ecc71; } #dot.speaking { background: #e67e22; } #dot.thinking { background: #f1c40f; } #dot.talking { background: #2f6fed; }
+  #log { display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 12px; border-radius: 8px; max-width: 85%; }
+  .user { align-self: flex-end; background: #24405f; } .bot { align-self: flex-start; background: #2a2f36; }
+  .meta { font-size: 12px; color: #8a96a3; align-self: center; } .err { color: #ff7b72; }
+  form { display: flex; gap: 8px; margin-top: 14px; } form input { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kecal</h1>
+    <label>Jazyk <select id="lang"><option value="auto">auto</option><option value="cs">čeština</option><option value="sk">slovenčina</option></select></label>
+    <label>Hlas <select id="voice"></select></label>
+    <label>Tempo <input id="speed" type="number" min="0.8" max="1.6" step="0.05" value="1.05" style="width:70px"></label>
+    <label title="Jen se sluchátky: skočíš mu do řeči"><input id="barge" type="checkbox"> skákat do řeči</label>
+    <button id="reset">Nový rozhovor</button>
+  </header>
+  <div id="state"><button id="start" class="primary">Start mikrofonu</button><span id="dot"></span><span id="label">vypnuto</span></div>
+  <div id="log"></div>
+  <form id="typed"><input id="text" placeholder="nebo napiš…" autocomplete="off"><button>Poslat</button></form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/bundle.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const token = new URLSearchParams(location.search).get("k") || "";
+for (const v of ["F1","F2","F3","F4","F5","M1","M2","M3","M4","M5"]) $("voice").add(new Option(v, v));
+let ws, vadInst, ctx, busy = false, queue = [], current = null, botEl = null;
+
+function setState(cls, text) { $("dot").className = cls; $("label").textContent = text; }
+function add(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("log").append(d); d.scrollIntoView({block: "end"}); return d; }
+function sendConfig() { if (ws?.readyState === 1) ws.send(JSON.stringify({type: "config", lang: $("lang").value, voice: $("voice").value, speed: +$("speed").value})); }
+["lang", "voice", "speed"].forEach((id) => $(id).addEventListener("change", sendConfig));
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?k=${encodeURIComponent(token)}`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = sendConfig;
+  ws.onclose = () => { setState("", "spojení spadlo, obnovuji…"); setTimeout(connect, 1500); };
+  ws.onmessage = async (ev) => {
+    if (typeof ev.data !== "string") { queue.push(ev.data); playNext(); return; }
+    const m = JSON.parse(ev.data);
+    if (m.type === "user") { if (m.text) add("user", m.text); botEl = null; }
+    else if (m.type === "bot") { botEl ??= add("bot", ""); botEl.textContent += (botEl.textContent ? " " : "") + m.text; }
+    else if (m.type === "done") {
+      botEl = null; busy = false;
+      if (!m.empty) add("meta", `${m.lang} · přepis ${m.asr_s ?? "-"} s · první zvuk ${m.first_audio_s?.toFixed(2) ?? "-"} s`);
+      idle();
+    } else if (m.type === "error") { add("meta err", m.text); busy = false; idle(); }
+  };
+}
+
+async function playNext() {
+  if (current || !queue.length) return;
+  const buf = await ctx.decodeAudioData(queue.shift());
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+  current = src; setState("talking", "mluví");
+  if (!$("barge").checked) vadInst?.pause();
+  src.onended = () => { if (current === src) current = null; playNext(); idle(); };
+  src.start();
+}
+function stopAudio() { queue = []; if (current) { const c = current; current = null; c.onended = null; c.stop(); } }
+function idle() {
+  if (busy || current || queue.length) return;
+  vadInst?.start(); setState("listening", "poslouchám");
+}
+
+function floatToPcm16(f32) {
+  const out = new Int16Array(f32.length);
+  for (let i = 0; i < f32.length; i++) out[i] = Math.max(-1, Math.min(1, f32[i])) * 0x7fff;
+  return out.buffer;
+}
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  ctx = new AudioContext();
+  try {
+    vadInst = await vad.MicVAD.new({
+      model: "v5",
+      baseAssetPath: "https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/",
+      onnxWASMBasePath: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/",
+      positiveSpeechThreshold: 0.6, redemptionMs: 450, minSpeechMs: 200, preSpeechPadMs: 300,
+      onSpeechStart: () => {
+        if (busy || current || queue.length) { if (!$("barge").checked) return; stopAudio(); ws.send(JSON.stringify({type: "interrupt"})); busy = false; }
+        setState("speaking", "mluvíš…");
+      },
+      onVADMisfire: () => idle(),
+      onSpeechEnd: (audio) => {
+        busy = true; vadInst.pause(); setState("thinking", "přemýšlí…");
+        ws.send(floatToPcm16(audio));
+      },
+    });
+    vadInst.start(); $("start").textContent = "Mikrofon zapnut"; setState("listening", "poslouchám");
+  } catch (e) { add("meta err", "Mikrofon: " + e); $("start").disabled = false; }
+};
+$("typed").onsubmit = (e) => {
+  e.preventDefault(); const t = $("text").value.trim(); if (!t) return;
+  ctx ??= new AudioContext(); stopAudio(); add("user", t); botEl = null; busy = true; vadInst?.pause();
+  ws.send(JSON.stringify({type: "text", text: t})); $("text").value = ""; setState("thinking", "přemýšlí…");
+};
+$("reset").onclick = () => { stopAudio(); ws.send(JSON.stringify({type: "reset"})); $("log").innerHTML = ""; busy = false; idle(); };
+connect();
+</script>
+</body>
+</html>
