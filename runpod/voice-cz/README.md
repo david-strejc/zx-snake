@@ -1,5 +1,10 @@
 # Kecal — Czech/Slovak voice chat on one RunPod RTX PRO 6000
 
+> **Terminated 2026-12-15** (pod `6mzqz8pkrwgahk`, `podTerminate`, volume gone). David's verdict after talking to it live:
+> the stack is "horrible", STT worst on his real microphone, although synthetic test speech transcribed exactly.
+> Not diagnosed: no live utterance was recorded before the stop. A rerun starts with the recordings in
+> `/workspace/rec/` (app writes WAV + transcript + reply) and an A/B against another STT on the same files.
+
 Cascade on one card, browser in, browser out:
 
 | stage | model | where |

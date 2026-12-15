@@ -25,6 +25,13 @@ ASR_URL = "http://127.0.0.1:8002/v1/chat/completions"
 LANG_NAMES = {"cs": "Czech", "sk": "Slovak"}
 VOICES = [f"{g}{i}" for g in "FM" for i in range(1, 6)]
 MAX_UTTERANCE_SAMPLES = 16000 * 60
+REC_DIR = Path("/workspace/rec")  # every utterance + transcript + reply, for diagnosing STT on real mic audio
+REC_DIR.mkdir(exist_ok=True)
+
+
+def record(**entry):
+    with (REC_DIR / "log.jsonl").open("a") as f:
+        f.write(json.dumps({"t": time.strftime("%H:%M:%S"), **entry}, ensure_ascii=False) + "\n")
 HISTORY_TURNS = 20
 
 SYSTEM_PROMPT = """Jsi Kecal, kamarád na pokec. Mluvíš s člověkem hlasem: on mluví, ty odpovídáš řečí.
@@ -42,7 +49,7 @@ tts = TTS(model="supertonic-3", auto_download=True, intra_op_num_threads=8, inte
 styles = {v: tts.get_voice_style(v) for v in VOICES}
 http = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=5.0))
 tts_lock = asyncio.Lock()
-INDEX = (Path(__file__).parent / "index.html").read_text()
+INDEX_PATH = Path(__file__).parent / "index.html"
 
 
 def pcm16_to_wav(pcm: bytes, rate: int = 16000) -> bytes:
@@ -183,6 +190,7 @@ class Session:
         finally:
             worker.cancel()
             self.history.append({"role": "assistant", "content": reply.strip() or "…"})
+            record(kind="bot", lang=lang, text=reply.strip())
         await self.send(type="done", lang=lang, asr_s=asr_s, first_audio_s=stats["first_audio"],
                         tts_s=round(stats["tts"], 2))
 
@@ -191,6 +199,9 @@ class Session:
         pcm = pcm[: MAX_UTTERANCE_SAMPLES * 2 - (len(pcm) % 2)]
         text = await transcribe(pcm, self.lang)
         asr_s = round(time.perf_counter() - t0, 2)
+        name = time.strftime("%H%M%S") + f"-{int(t0 * 1000) % 1000:03d}.wav"
+        (REC_DIR / name).write_bytes(pcm16_to_wav(pcm))
+        record(kind="user", wav=name, seconds=round(len(pcm) / 32000, 2), asr_s=asr_s, text=text)
         await self.send(type="user", text=text, asr_s=asr_s)
         if text:
             await self.respond(text, t0, asr_s)
@@ -231,7 +242,7 @@ async def startup():
 async def index(k: str = ""):
     if not secrets.compare_digest(k, APP_TOKEN):
         return PlainTextResponse("forbidden", status_code=403)
-    return INDEX
+    return INDEX_PATH.read_text()
 
 
 @app.get("/health")

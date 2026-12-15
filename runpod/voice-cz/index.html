@@ -96,7 +96,9 @@ $("start").onclick = async () => {
       model: "v5",
       baseAssetPath: "https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/",
       onnxWASMBasePath: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/",
-      positiveSpeechThreshold: 0.6, redemptionMs: 450, minSpeechMs: 200, preSpeechPadMs: 300,
+      positiveSpeechThreshold: 0.6, redemptionMs: 650, minSpeechMs: 200, preSpeechPadMs: 400,
+      // Chrome's noise suppression smears consonants and hurts STT; keep echo cancellation only.
+      getStream: () => navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true}}),
       onSpeechStart: () => {
         if (busy || current || queue.length) { if (!$("barge").checked) return; stopAudio(); ws.send(JSON.stringify({type: "interrupt"})); busy = false; }
         setState("speaking", "mluvíš…");
